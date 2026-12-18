@@ -1,7 +1,27 @@
+# Prometheus scrape configuration for Kubernetes (manual Prometheus deployment).
+# Discovers the endpoints of the "backend" Service in the food-ordering namespace
+# and scrapes Spring Boot Actuator metrics from /actuator/prometheus.
+# (With kube-prometheus-stack the same target is defined by monitoring/servicemonitor.yaml.)
 global:
   scrape_interval: 15s
+  evaluation_interval: 15s
 scrape_configs:
   - job_name: food-ordering-spring
     metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: ['backend:8080']
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names: [food-ordering]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_name]
+        regex: backend
+        action: keep
+      - source_labels: [__meta_kubernetes_endpoint_port_name]
+        regex: http
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: service
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod

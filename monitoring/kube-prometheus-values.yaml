@@ -1,0 +1,16 @@
+# helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring -f monitoring/kube-prometheus-values.yaml
+prometheus:
+  prometheusSpec:
+    # pick up ServiceMonitors from every namespace, not only Helm-labelled ones
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+grafana:
+  adminPassword: admin123
+  service:
+    type: NodePort
+    nodePort: 30300
+kube-state-metrics:
+  enabled: true
+alertmanager:
+  enabled: true

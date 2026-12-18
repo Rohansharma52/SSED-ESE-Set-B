@@ -1,0 +1,16 @@
+# kube-prometheus-stack: tells Prometheus to scrape the backend Service
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: food-backend
+  namespace: food-ordering
+  labels: { release: monitoring }
+spec:
+  selector:
+    matchLabels: { app: backend }
+  namespaceSelector:
+    matchNames: [food-ordering]
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 15s
