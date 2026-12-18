@@ -51,18 +51,22 @@ Docker Desktop, Minikube (or Kind), kubectl, Helm 3, Git.
 ```bash
 docker login
 docker build -t rohansharma52/food-backend:1.0.0  ./backend
-docker build -t rohansharma52/food-frontend:1.0.0 ./frontend
+docker build -t rohansharma52/food-frontend:1.1.0 ./frontend
 docker push rohansharma52/food-backend:1.0.0
-docker push rohansharma52/food-frontend:1.0.0
+docker push rohansharma52/food-frontend:1.1.0
+# Docker Hub rate limits inside Minikube: load the local images into the node
+minikube image load rohansharma52/food-backend:1.0.0
+minikube image load rohansharma52/food-frontend:1.1.0
+minikube image load mysql:8.0
 ```
 | Image | Registry link |
 |---|---|
 | Backend | https://hub.docker.com/r/rohansharma52/food-backend · `docker.io/rohansharma52/food-backend:1.0.0` |
-| Frontend | https://hub.docker.com/r/rohansharma52/food-frontend · `docker.io/rohansharma52/food-frontend:1.0.0` |
+| Frontend | https://hub.docker.com/r/rohansharma52/food-frontend · `docker.io/rohansharma52/food-frontend:1.1.0` |
 
 ## 2. Start the cluster and deploy
 ```bash
-minikube start --cpus=4 --memory=6144
+minikube start --driver=docker --cpus=4 --memory=5000
 minikube addons enable ingress
 kubectl apply -f k8s/
 kubectl get pods -n food-ordering -w
@@ -93,7 +97,7 @@ kubectl get ingress -n food-ordering
 | Method | URL |
 |---|---|
 | NodePort | `minikube service frontend -n food-ordering --url` → `http://<minikube-ip>:30080` |
-| Port-forward | `kubectl port-forward svc/frontend -n food-ordering 8080:80` → http://localhost:8080 |
+| Port-forward (used for the demo) | `kubectl port-forward svc/frontend -n food-ordering 4201:80` → http://localhost:4201 |
 | Ingress | `minikube tunnel`, hosts entry `127.0.0.1 food.local` → http://food.local |
 
 ### API tests
@@ -147,7 +151,7 @@ See `monitoring/promql-queries.md` for details.
 kubectl port-forward svc/monitoring-grafana -n monitoring 3000:80
 ```
 Open http://localhost:3000 and log in as `admin` / `admin123`. The Prometheus data source (uid `prometheus`) is provisioned by the chart, see `monitoring/grafana-datasource.yaml`. Use **Save & test** to check it.
-Import `monitoring/grafana-dashboard.json`, which creates **Food Ordering Application Performance**:
+Run `scripts/setup-grafana.ps1 -Grafana http://localhost:3000` (creates the *Food Ordering* folder, imports `monitoring/grafana-dashboard.json` and creates the alert rule through the Grafana API), or import the JSON manually. The dashboard is **Food Ordering Application Performance**:
 | Panel | Visualisation |
 |---|---|
 | HTTP Request Rate (req/s) | Time series |
@@ -161,12 +165,37 @@ Import `monitoring/grafana-dashboard.json`, which creates **Food Ordering Applic
 - A = p95 latency, B = request rate, condition C = `($A > 1) && ($B > 0.1)`.
 - **No false alerts:** B requires real traffic (more than 0.1 req/s), and *No data* is set to OK, so an idle backend never fires.
 
-**Demo:** `MODE=slow ./scripts/load-test.sh http://localhost:8081`. The rule goes Normal → Pending → **Firing** after 2 minutes, and back to Normal when the load stops. `MODE=error` drives the 5xx panel.
+**Demo (controlled test condition):**
+```powershell
+1..6 | ForEach-Object { Start-Job { while ($true) { curl.exe -s "http://localhost:8081/api/test/slow?ms=2000" > $null } } }
+# stop afterwards: Get-Job | Stop-Job; Get-Job | Remove-Job
+```
+p95 rises to ~2 s, the rule goes Normal → Pending → **Firing** after 2 minutes, and returns to Normal when the load stops. `scripts\load-test.ps1 -Mode error` drives the 5xx panel.
 
-## 6. Evidence
-`scripts/collect-evidence.ps1` saves the target status, query results, data source, dashboard export and alert state into `evidence/`. Screenshots are in `screenshots/`.
+## 6. Evidence (screenshots)
+All screenshots are in [`screenshots/`](screenshots/).
+
+| # | Shows |
+|---|---|
+| 01 | Minikube node Ready, ingress + metrics-server addons |
+| 02–03 | Multi-stage Docker builds (backend, frontend) |
+| 04, 06 | Tagged images and Docker Hub push |
+| 05 | Namespace, ConfigMap, Secret, PVC (Bound), MySQL applied |
+| 07 | Pods Running, Services, PVC, Ingress |
+| 08 | /health, /api/menu, POST /api/orders (201, stored in MySQL) |
+| 09–11 | Frontend menu, cart, order confirmation |
+| 12 | Orders survive MySQL Pod deletion (PVC persistence) |
+| 13–14 | Requests/limits, /health probes, ConfigMap and Secret |
+| 15–16 | kube-prometheus-stack installed, monitoring Pods Running |
+| 17–18 | /actuator/prometheus metrics, Prometheus target UP |
+| 19–21 | PromQL Query 1, 2, 3 outputs |
+| 22–24 | Grafana provisioning, data source test, dashboard |
+| 25–29 | Alert rule configuration, controlled test, Pending, Firing |
+
+`scripts/collect-evidence.ps1` can also save target status, query results and alert state as text files into `evidence/`.
 
 ## Limitations
+- Docker Hub rate limits (HTTP 429) inside the Minikube node were handled with `minikube image load`; the Maven build uses Google's Maven Central mirror (`backend/maven-settings.xml`).
 - The Secret holds demo credentials in YAML. In production, use Sealed Secrets or External Secrets.
 - The PVC needs a default StorageClass. Minikube and Kind provide one.
 - `/api/test/*` endpoints exist only for the monitoring demo.
