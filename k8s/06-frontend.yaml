@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: docker.io/rohansharma52/food-frontend:1.0.0
+          image: docker.io/rohansharma52/food-frontend:1.1.0
           imagePullPolicy: IfNotPresent
           ports:
             - { name: http, containerPort: 80 }
