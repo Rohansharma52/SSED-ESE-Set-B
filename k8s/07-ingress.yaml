@@ -1,0 +1,19 @@
+# Requires an ingress controller: minikube addons enable ingress
+# URL: http://food.local  (add "<minikube ip> food.local" to the hosts file, or use minikube tunnel + 127.0.0.1)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: food-ingress
+  namespace: food-ordering
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: food.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port: { number: 80 }
